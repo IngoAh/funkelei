@@ -7,6 +7,7 @@ import { sound } from './sound.js';
 import Dig from './Dig.jsx';
 import Incubator from './Incubator.jsx';
 import Collection from './Collection.jsx';
+import Parents from './Parents.jsx';
 
 export function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -86,6 +87,7 @@ export default function App() {
   const [state, setState, saveFailed] = useStore();
   const [tab, setTab] = useState('graben');
   const [cheer, setCheer] = useState(0);
+  const [parents, setParents] = useState(false);
   const now = useNow();
   const profile = state.profiles[state.active];
 
@@ -115,11 +117,13 @@ export default function App() {
         <div className="mr-auto">
           <p className="text-xl font-black">{profile.name}</p>
           <button className="min-h-10 text-sm font-bold underline" onClick={() => setState((s) => ({ ...s, active: null }))}>Profil wechseln</button>
+          <button className="ml-4 min-h-10 text-sm font-bold underline" onClick={() => setParents(true)}>Eltern</button>
         </div>
         <button aria-label="Begleiter jubeln lassen" className="rounded-full bg-white/20 p-1" onClick={() => { sound.item(); setCheer(cheer + 1); }}>
           <span key={cheer} className={`block ${cheer ? 'cheer' : ''}`}><Creature id={profile.companion} className="w-20" /></span>
         </button>
       </header>
+      {parents && <Parents update={update} onClose={() => setParents(false)} />}
       {saveFailed && <p className="card text-center font-bold text-red-700">Speichern klappt gerade nicht. Bitte einen Erwachsenen um Hilfe.</p>}
       {tab === 'graben' && <Dig profile={profile} update={update} now={now} />}
       {tab === 'brut' && <Incubator profile={profile} update={update} now={now} />}

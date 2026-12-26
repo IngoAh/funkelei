@@ -35,7 +35,7 @@ export default function Dig({ profile, update, now }) {
                 <span className="mx-auto mt-1 block w-fit rounded-full bg-white/80 px-3 text-base">
                   {total === 1 ? '1 Gegenstand' : `${total} Gegenstände`}
                 </span>
-                <span className="block text-base">davon {eggs === 1 ? '1 Ei' : `${eggs} Eier`}</span>
+                <span className="block text-base">{eggs === 0 ? 'nur Tränke' : `davon ${eggs === 1 ? '1 Ei' : `${eggs} Eier`}`}</span>
               </button>
             );
           })}
@@ -117,7 +117,7 @@ export default function Dig({ profile, update, now }) {
         </div>
       </div>
 
-      <p className="min-h-6 text-center font-extrabold text-amber-200" aria-live="polite">🎁 {collected.length} von {total} gefunden · {fx.msg || 'Wo es glitzert, liegt ein Stück von einem Ei!'}</p>
+      <p className="min-h-6 text-center font-extrabold text-amber-200" aria-live="polite">🎁 {collected.length} von {total} gefunden · {fx.msg || (eggTotal ? 'Wo es glitzert, liegt ein Stück von einem Ei!' : 'Wo es glitzert, liegt ein Trank!')}</p>
       <div className="grid w-full max-w-lg grid-cols-2 gap-3">
         {[['hacke', '⛏️ Spitzhacke', '1 Feld, kleiner Riss'], ['hammer', '🔨 Vorschlaghammer', '9 Felder, großer Riss']].map(([key, label, sub]) => (
           <button key={key} aria-pressed={tool === key} className={`btn leading-tight ${tool === key ? 'bg-amber-300 ring-4 ring-white' : 'bg-white'}`} onClick={() => { sound.tap(); setTool(key); }}>
@@ -130,7 +130,15 @@ export default function Dig({ profile, update, now }) {
       {over && (
         <div className="overlay">
           <div className="card pop w-full max-w-md text-center">
-            {dig.status === 'gefunden' ? (
+            {dig.status === 'gefunden' && !eggTotal ? (
+              <>
+                <div className="flex justify-center gap-2">
+                  {collected.map((o) => <Potion key={o.cells[0]} kind={o.kind} className="w-20" />)}
+                </div>
+                <h2 className="text-3xl font-black">Tränke gefunden!</h2>
+                <p className="text-lg font-bold">{collected.length} von {total} eingesammelt.</p>
+              </>
+            ) : dig.status === 'gefunden' ? (
               <>
                 <div className="flex justify-center gap-1">
                   {eggs.map((o) => <Egg key={o.cells[0]} type={dig.type} rarity={o.rarity} className="wobble h-28 w-20" />)}

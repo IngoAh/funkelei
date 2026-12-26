@@ -7,9 +7,11 @@ for (const t of Object.keys(TYPES)) assert(SPECIES.some((s) => s.type === t && s
 const day = '2026-12-26';
 const caves = L.dailyCaves(day);
 assert.equal(new Set(caves.map((c) => c.id)).size, 12);
-assert.equal(new Set(caves.map((c) => c.type)).size, 10);
+assert.equal(new Set(caves.map((c) => c.type)).size, 12);
+assert.equal(Object.keys(TYPES).length, 18);
+assert.equal(SPECIES[79].name, 'Urfunke'); // alte Nummern bleiben
 assert.deepEqual(caves, L.dailyCaves(day));
-for (const c of caves) assert(c.total >= 1 && c.total <= 4 && c.eggs >= 1 && c.eggs <= c.total);
+for (const c of caves) assert(c.total >= 1 && c.total <= 4 && c.eggs >= 0 && c.eggs <= c.total);
 
 // Tageslimit
 let p = L.chooseStarter(L.newProfile('a', 'Mia', 'maedchen'), STARTERS[0]);
@@ -17,6 +19,16 @@ for (const c of caves) p = { ...L.startDig(p, c.id, day), dig: null };
 assert.equal(L.usedToday(p, day).length, 12);
 assert.equal(L.startDig(p, caves[0].id, day).dig, null);
 assert.equal(L.usedToday(p, '2026-12-27').length, 0);
+
+// Eltern-Code setzt nur die Ausgrabungen zurück.
+assert(!L.isParentCode('0000'));
+assert.equal(L.usedToday(L.resetDigs(p, day), day).length, 0);
+
+// Höhle ohne Ei: Tränke zählen als Erfolg.
+let t = { ...L.newProfile('c', 'Tom', 'junge'), dig: L.createDig('stahl', Math.random, 1, 0) };
+for (const i of t.dig.objects[0].cells) while (t.dig.cells[i] > 0) t = L.strike(t, i, 'hacke', 1).profile;
+assert.equal(t.dig.status, 'gefunden');
+assert.equal(t.eggs.length, 0);
 
 // Vier Eier überlappen nicht und landen je genau einmal im Brutkasten.
 const clear = (q) => {
@@ -59,7 +71,7 @@ assert.equal(ev.profile.companion, to);
 assert.equal(L.evolve(ev.profile, id, to), null);
 
 // Balance: erst je ein Hammerschlag auf jeden Glitzer, dann gezielt freilegen.
-for (const n of [1, 2, 3, 4]) {
+for (const n of [1, 2, 3]) {
   let got = 0;
   for (let k = 0; k < 1000; k++) {
     let d = L.createDig('wasser', Math.random, n, n);

@@ -1,6 +1,6 @@
 # Funkelei-Expedition
 
-Ausgrabungs- und Brutspiel für Kinder mit 80 eigenen Wesen. Läuft ohne Backend.
+Ausgrabungs- und Brutspiel für Kinder mit 118 eigenen Wesen in 18 Typen. Läuft ohne Backend.
 
 ## Lokal starten
 Node 22 oder neuer: `npm install`, dann `npm run dev`. Regeltests: `npm test`.

@@ -6,6 +6,7 @@ export const ROWS = 8;
 export const DIGS_PER_DAY = 12;
 export const NEEDED = 5;
 export const GLITTER_CHANCE = 0.1;
+const PARENT_HASH = 1770158753;
 export const LAYERS = ['Boden', 'Erde', 'Weicher Fels', 'Harter Stein', 'Kristall'];
 export const TOOLS = { hacke: { cost: 3 }, hammer: { cost: 7 } };
 export const POTIONS = { klein: { name: 'Kleiner Trank', minutes: 2 }, super: { name: 'Supertrank', minutes: 5 } };
@@ -23,7 +24,10 @@ function seeded(key) {
   };
 }
 
-// Gleicher Tag = gleiche Höhlen mit gleichem Inhalt. Bei 12 Höhlen und 10 Typen kommen zwei Typen doppelt vor.
+// Eier sind selten: 35 % keins, 55 % eins, 8 % zwei, 2 % drei.
+export const rollEggs = (r) => (r < 0.35 ? 0 : r < 0.9 ? 1 : r < 0.98 ? 2 : 3);
+
+// Gleicher Tag = gleiche Höhlen mit gleichem Inhalt. Jeden Tag 12 von 18 Typen.
 export function dailyCaves(key) {
   const rnd = seeded(key);
   const caves = [];
@@ -34,7 +38,7 @@ export function dailyCaves(key) {
     const id = caves.some((c) => c.type === type) ? `${type}#2` : type;
     const r = seeded(`${key}-${id}`);
     const total = 1 + Math.floor(r() * 4);
-    caves.push({ id, type, total, eggs: 1 + Math.floor(r() * total) });
+    caves.push({ id, type, total, eggs: Math.min(total, rollEggs(r())) });
   }
   return caves;
 }
@@ -48,8 +52,8 @@ export function pickEgg(type, rnd = Math.random) {
   return { type, rarity, species: list[Math.floor(rnd() * list.length)].id };
 }
 
-// total = alle Gegenstände (1-4), davon eggs Eier (mindestens 1), der Rest sind Tränke.
-export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() * 4), eggs = 1 + Math.floor(rnd() * total)) {
+// total = alle Gegenstände (1-4), davon eggs Eier (auch keines), der Rest sind Tränke.
+export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() * 4), eggs = Math.min(total, rollEggs(rnd()))) {
   const int = (n) => Math.floor(rnd() * n);
   const cells = Array.from({ length: COLS * ROWS }, () => {
     const r = rnd();
@@ -69,7 +73,11 @@ export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() 
     }
   };
   const objects = Array.from({ length: total }, (_, n) => {
-    if (n >= eggs) return { kind: rnd() < 0.7 ? 'klein' : 'super', cells: place(1), taken: false };
+    if (n >= eggs) {
+      const spot = place(1);
+      // In Höhlen ohne Ei glitzern die Tränke.
+      return { kind: rnd() < 0.7 ? 'klein' : 'super', cells: spot, ...(eggs === 0 && { hint: spot[0] }), taken: false };
+    }
     const spot = place(2);
     const { rarity, species } = pickEgg(type, rnd);
     return { kind: 'ei', cells: spot, hint: spot[int(4)], rarity, species, taken: false };
@@ -103,7 +111,9 @@ export function hit(dig, index, tool) {
   const stability = Math.max(0, dig.stability - TOOLS[tool].cost);
   // Zu Ende ist es erst, wenn alles gefunden ist oder die Wand einstürzt. Freigelegte Eier bleiben sicher.
   const done = stability === 0 || objects.every((o) => o.taken);
-  const status = !done ? 'graben' : objects.some((o) => o.kind === 'ei' && o.taken) ? 'gefunden' : 'eingestuerzt';
+  const eggless = objects.every((o) => o.kind !== 'ei');
+  const success = objects.some((o) => o.taken && (eggless || o.kind === 'ei'));
+  const status = !done ? 'graben' : success ? 'gefunden' : 'eingestuerzt';
   return { dig: { ...dig, cells, objects, stability, status }, broken, found };
 }
 
@@ -120,6 +130,11 @@ export const newProfile = (id, name, avatar) => ({
   id, name, avatar, companion: null, eggs: [], potions: { klein: 0, super: 0 }, dex: {},
   daily: { date: dayKey(), used: [] }, dig: null,
 });
+
+// Eltern-Code, nur als Prüfsumme gespeichert. Kindersicherung, kein echter Schutz.
+const hash = (text) => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+export const isParentCode = (code) => hash(code) === PARENT_HASH;
+export const resetDigs = (p, key = dayKey()) => ({ ...p, daily: { date: key, used: [] } });
 
 export const usedToday = (p, key = dayKey()) => (p.daily.date === key ? p.daily.used : []);
 export const entry = (p, id) => p.dex[id] ?? { count: 0, glitter: 0, total: 0, glitterSeen: false };

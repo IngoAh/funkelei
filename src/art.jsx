@@ -82,7 +82,7 @@ export function Creature({ id, glitter = false, hidden = false, className = '' }
   );
 }
 
-// Ei: Farbe zeigt den Typ, Muster die Seltenheit.
+// Ei: Farbe und Symbol zeigen den Typ, das Muster die Seltenheit.
 export function Egg({ type, rarity, className = '' }) {
   const t = TYPES[type];
   return (
@@ -93,6 +93,8 @@ export function Egg({ type, rarity, className = '' }) {
       {rarity === 'selten' && <g fill={t.color}><path d="M15 48q35 16 70 0l4 12q-39 18-78 0ZM10 82q40 18 80 0l-4 14q-36 17-72 0Z" /></g>}
       {rarity === 'legendaer' && <path d="m50 32 9 21 23 2-17 15 5 23-20-12-20 12 5-23-17-15 23-2Z" fill={t.color} stroke={t.dark} strokeWidth="3" />}
       <ellipse cx="32" cy="34" rx="7" ry="13" fill="#fff" opacity=".8" transform="rotate(25 32 34)" />
+      <circle cx="50" cy="66" r="21" fill="#fff" stroke={t.dark} strokeWidth="3.5" />
+      <text x="50" y="67" textAnchor="middle" dominantBaseline="central" fontSize="25">{t.icon}</text>
     </svg>
   );
 }
