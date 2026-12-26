@@ -3,7 +3,7 @@ import { SPECIES, TYPES, RARITY, byId } from './data.js';
 
 export const COLS = 10;
 export const ROWS = 8;
-export const DIGS_PER_DAY = 3;
+export const DIGS_PER_DAY = 6;
 export const NEEDED = 5;
 export const GLITTER_CHANCE = 0.1;
 export const LAYERS = ['Boden', 'Erde', 'Weicher Fels', 'Harter Stein', 'Kristall'];
@@ -13,15 +13,21 @@ export const POTIONS = { klein: { name: 'Kleiner Trank', minutes: 2 }, super: { 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 export const msToMidnight = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
 
-// Gleicher Tag = gleiche drei Typen.
-export function dailyTypes(key) {
+function seeded(key) {
   let h = 2166136261;
   for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  const rnd = () => {
+  return () => {
     h = Math.imul(h ^ (h >>> 15), 2246822519);
     h = Math.imul(h ^ (h >>> 13), 3266489917);
     return ((h ^= h >>> 16) >>> 0) / 4294967296;
   };
+}
+
+// Gleicher Tag = gleiche Höhlen mit gleich vielen Gegenständen.
+export const itemCount = (key, type) => 1 + Math.floor(seeded(`${key}-${type}`)() * 4);
+
+export function dailyTypes(key) {
+  const rnd = seeded(key);
   const pool = Object.keys(TYPES);
   return Array.from({ length: DIGS_PER_DAY }, () => pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
 }
@@ -35,7 +41,8 @@ export function pickEgg(type, rnd = Math.random) {
   return { type, rarity, species: list[Math.floor(rnd() * list.length)].id };
 }
 
-export function createDig(type, rnd = Math.random) {
+// total = alle Gegenstände in der Wand: immer 1 Ei, dazu 0 bis 3 Tränke.
+export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() * 4)) {
   const int = (n) => Math.floor(rnd() * n);
   const cells = Array.from({ length: COLS * ROWS }, () => {
     const r = rnd();
@@ -45,13 +52,14 @@ export function createDig(type, rnd = Math.random) {
   const ey = int(ROWS - 1);
   const egg = [ey * COLS + ex, ey * COLS + ex + 1, (ey + 1) * COLS + ex, (ey + 1) * COLS + ex + 1];
   const items = [];
-  const count = 2 + int(2);
-  while (items.length < count) {
+  while (items.length < total - 1) {
     const i = int(COLS * ROWS);
     if (!egg.includes(i) && !items.some((it) => it.i === i)) items.push({ i, kind: rnd() < 0.7 ? 'klein' : 'super', taken: false });
   }
   return { ...pickEgg(type, rnd), cells, egg, items, hint: egg[int(4)], stability: 100, status: 'graben' };
 }
+
+export const eggFree = (dig) => dig.egg.every((i) => dig.cells[i] === 0);
 
 export function hit(dig, index, tool) {
   if (dig.status !== 'graben') return { dig, broken: [], found: [] };
@@ -74,7 +82,10 @@ export function hit(dig, index, tool) {
   const items = dig.items.map((it) => (cells[it.i] === 0 ? { ...it, taken: true } : it));
   const stability = Math.max(0, dig.stability - TOOLS[tool].cost);
   // Ein mit dem letzten Schlag freigelegtes Ei zählt noch.
-  const status = dig.egg.every((i) => cells[i] === 0) ? 'gefunden' : stability === 0 ? 'eingestuerzt' : 'graben';
+  // Zu Ende ist es erst, wenn alles gefunden ist oder die Wand einstürzt. Ein freigelegtes Ei bleibt sicher.
+  const hasEgg = eggFree({ ...dig, cells });
+  const done = stability === 0 || (hasEgg && items.every((it) => it.taken));
+  const status = !done ? 'graben' : hasEgg ? 'gefunden' : 'eingestuerzt';
   return { dig: { ...dig, cells, items, stability, status }, broken, found };
 }
 
@@ -96,7 +107,7 @@ export const chooseStarter = (p, id) => ({ ...p, companion: id, dex: gain(p.dex,
 export function startDig(p, type, key = dayKey(), rnd = Math.random) {
   const used = usedToday(p, key);
   if (p.dig || used.includes(type) || used.length >= DIGS_PER_DAY || !dailyTypes(key).includes(type)) return p;
-  return { ...p, daily: { date: key, used: [...used, type] }, dig: createDig(type, rnd) };
+  return { ...p, daily: { date: key, used: [...used, type] }, dig: createDig(type, rnd, itemCount(key, type)) };
 }
 
 export function strike(p, index, tool, now = Date.now()) {
@@ -105,7 +116,7 @@ export function strike(p, index, tool, now = Date.now()) {
   const potions = { ...p.potions };
   found.forEach((k) => potions[k]++);
   let eggs = p.eggs;
-  if (dig.status === 'gefunden' && p.dig.status === 'graben') {
+  if (eggFree(dig) && !eggFree(p.dig)) {
     const { type, rarity, species } = dig;
     eggs = [...eggs, { key: `${now}-${eggs.length}`, type, rarity, species, readyAt: now + RARITY[rarity].minutes * 60000 }];
   }

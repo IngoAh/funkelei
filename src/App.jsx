@@ -56,7 +56,7 @@ function Welcome({ profile, onChoose }) {
   const [page, setPage] = useState(0);
   const texts = [
     `Hallo ${profile.name}! Ich bin Professorin Linde. Willkommen zur Großen Funkelei-Ausgrabung!`,
-    'Jeden Tag darfst du 3-mal graben. Unter den Steinen liegen Eier. Aber Vorsicht: Die Wand hält nicht ewig!',
+    'Jeden Tag darfst du 6-mal graben. Unter den Steinen liegen Eier. Aber Vorsicht: Die Wand hält nicht ewig!',
     'Im Brutkasten schlüpfen kleine Wesen. Hast du 5 gleiche, kannst du sie verwandeln.',
     'Allein geht niemand auf Expedition. Wer soll dein treuer Begleiter sein?',
   ];
