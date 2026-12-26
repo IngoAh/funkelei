@@ -1,86 +1,8 @@
-// Sämtliche Grafiken sind eigene SVG-Zeichnungen: kein Bild muss nachgeladen werden.
-import { TYPES, byId } from './data.js';
+// Eigene SVG-Zeichnungen: Eier, Figuren, Symbole und Hintergründe.
+import { TYPES } from './data.js';
+import { INK, Sparkle } from './creature.jsx';
 
-const INK = '#2b2a3a';
-const BODY = {
-  rund: <ellipse cx="60" cy="72" rx="34" ry="32" />,
-  tropfen: <path d="M60 30C72 48 94 60 94 78c0 17-15 27-34 27S26 95 26 78c0-18 22-30 34-48Z" />,
-  breit: <ellipse cx="60" cy="78" rx="44" ry="27" />,
-  hoch: <rect x="34" y="36" width="52" height="68" rx="26" />,
-};
-const TOP_Y = { rund: 40, tropfen: 34, breit: 51, hoch: 36 };
-
-// Kopfschmuck, gezeichnet rund um den Punkt (0,0) = Scheitel.
-function Top({ kind, c, d }) {
-  const p = { fill: d, stroke: INK, strokeWidth: 2.5, strokeLinejoin: 'round' };
-  switch (kind) {
-    case 'blatt': return <g {...p}><path d="M0 4C-4-14-22-18-30-10-20 4-8 6 0 4Z" /><path d="M0 4C4-20 22-24 30-16 22 2 8 6 0 4Z" /></g>;
-    case 'flamme': return <g><path {...p} d="M-14 6C-22-10-6-14-6-30 6-20 4-12 10-10c0-6 4-10 8-12 0 14 8 20-4 30Z" /><path fill="#ffd23f" d="M-4 4c-6-8 2-12 3-18 4 6 10 10 4 18Z" /></g>;
-    case 'flosse': return <path {...p} d="M-18 8C-12-22 8-26 22-22 12-12 14-2 18 8Z" />;
-    case 'buschel': return <path {...p} d="M-12 6-20-18-6-6 0-26 6-6 20-18 12 6Z" />;
-    case 'ohren': return <g {...p}><path d="M-28 16-34-18-8 2Z" /><path d="M28 16 34-18 8 2Z" /></g>;
-    case 'fuehler': return <g {...p} fill="none"><path d="M-10 6Q-14-18-26-20M10 6Q14-18 26-20" /><circle cx="-26" cy="-20" r="5" fill={c} /><circle cx="26" cy="-20" r="5" fill={c} /></g>;
-    case 'zacken': return <path {...p} d="M-6 6-18-10-6-10-12-28 16-6 4-6 14 6Z" />;
-    case 'horn': return <g {...p}><path d="M-9 6 0-26 9 6Z" fill="#fff3d6" /></g>;
-    case 'fels': return <path {...p} d="M-26 12-20-6-8-2-2-18 14-10 18 0 28 10Z" />;
-    case 'kristall': return <g {...p}><path d="M-20 10-26-8-16-18-10 8Z" /><path d="M-8 6 0-28 10 6Z" fill={c} /><path d="M10 8 18-16 26-6 20 10Z" /></g>;
-    case 'feder': return <g {...p}><path d="M-2 6C-16-8-14-24-6-30 2-18 4-6-2 6Z" /><path d="M2 6C10-12 20-18 28-16 24-4 14 4 2 6Z" /></g>;
-    default: return <path {...p} fill="#ffd23f" d="m0-28 6 12 14 2-10 9 3 14-13-7-13 7 3-14-10-9 14-2Z" />;
-  }
-}
-
-export const Sparkle = ({ x, y, s = 1, delay = 0 }) => (
-  <path className="twinkle" style={{ animationDelay: `${delay}s` }} transform={`translate(${x} ${y}) scale(${s})`} fill="#fff6a8" stroke="#e0a100" strokeWidth="1" d="M0-10 3-3 10 0 3 3 0 10-3 3-10 0-3-3Z" />
-);
-
-export function Creature({ id, glitter = false, hidden = false, className = '' }) {
-  const s = byId(id);
-  const t = TYPES[s.type];
-  const scale = [0.82, 0.94, 1.05][s.stage - 1];
-  const top = TOP_Y[s.shape];
-  const eyeY = s.shape === 'breit' ? 72 : s.shape === 'hoch' ? 62 : 68;
-  const big = s.stage === 1;
-  return (
-    <svg viewBox="0 0 120 120" className={className} role="img" aria-label={hidden ? 'Unbekanntes Wesen' : s.name}>
-      <ellipse cx="60" cy="108" rx={34 * scale} ry="5" fill="#000" opacity=".15" />
-      <g transform={`translate(60 106) scale(${scale}) translate(-60 -106)`} style={{ filter: hidden ? 'brightness(0) opacity(.45)' : glitter ? 'hue-rotate(150deg) saturate(1.25)' : 'none' }}>
-        {(s.wings || (s.stage === 3 && s.id % 2 === 0)) && (
-          <g fill={t.color} stroke={INK} strokeWidth="2.5" strokeLinejoin="round">
-            <path d="M36 66 4 40 10 62 2 66 14 76 8 86 36 86Z" />
-            <path d="M84 66 116 40 110 62 118 66 106 76 112 86 84 86Z" />
-          </g>
-        )}
-        {s.stage > 1 && <path d="M86 92Q114 96 108 66" fill="none" stroke={t.dark} strokeWidth="9" strokeLinecap="round" />}
-        <g fill={t.dark} stroke={INK} strokeWidth="2.5">
-          <ellipse cx="44" cy="103" rx="11" ry="6" />
-          <ellipse cx="76" cy="103" rx="11" ry="6" />
-        </g>
-        <g transform={`translate(60 ${top})`}><Top kind={s.top} c={t.color} d={t.dark} /></g>
-        <g fill={t.color} stroke={INK} strokeWidth="3">{BODY[s.shape]}</g>
-        <ellipse cx="60" cy="90" rx="19" ry="11" fill="#fff" opacity=".45" />
-        {[47, 73].map((x) => (
-          <g key={x}>
-            <ellipse cx={x} cy={eyeY} rx={big ? 7 : 5.5} ry={big ? 9 : 7} fill={INK} />
-            <circle cx={x + 2} cy={eyeY - 3} r={big ? 3 : 2.2} fill="#fff" />
-          </g>
-        ))}
-        {s.stage === 3 && <path d={`M38 ${eyeY - 13}l16 5M82 ${eyeY - 13}l-16 5`} stroke={INK} strokeWidth="3" strokeLinecap="round" />}
-        <path d={`M53 ${eyeY + 10}q7 ${s.id % 3 ? 8 : 3} 14 0`} fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />
-        <g fill="#ff6f91" opacity=".55">
-          <circle cx="37" cy={eyeY + 9} r="5" />
-          <circle cx="83" cy={eyeY + 9} r="5" />
-        </g>
-      </g>
-      {glitter && !hidden && (
-        <>
-          <Sparkle x={16} y={30} />
-          <Sparkle x={104} y={24} s={0.8} delay={0.4} />
-          <Sparkle x={100} y={94} s={0.6} delay={0.8} />
-        </>
-      )}
-    </svg>
-  );
-}
+export { Creature, Sparkle } from './creature.jsx';
 
 // Ei: Farbe und Symbol zeigen den Typ, das Muster die Seltenheit.
 export function Egg({ type, rarity, className = '' }) {
@@ -141,3 +63,66 @@ export function Professor({ className = '' }) {
     </svg>
   );
 }
+
+export function PickIcon({ hammer = false, className = '' }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className}>
+      <g stroke={INK} strokeWidth="3.5" strokeLinejoin="round">
+        <rect x="28" y="18" width="9" height="44" rx="4" fill="#c98a4b" transform="rotate(35 32 36)" />
+        {hammer ? <rect x="20" y="6" width="38" height="22" rx="6" fill="#ff7a59" transform="rotate(35 39 17)" /> : <path d="M10 20C24 2 50 4 60 28 46 18 30 16 10 20Z" fill="#9fc3d8" />}
+      </g>
+    </svg>
+  );
+}
+
+export function Cave({ type, done, className = '' }) {
+  const t = TYPES[type];
+  return (
+    <svg viewBox="0 0 120 84" className={className}>
+      <path d="M2 82C6 40 26 6 60 6s54 34 58 76Z" fill={t.dark} stroke={INK} strokeWidth="3.5" strokeLinejoin="round" />
+      <path d="M16 66q6-30 24-44M98 52q-6-18-18-28" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="5" strokeLinecap="round" />
+      <path d="M26 82c0-30 14-48 34-48s34 18 34 48Z" fill={done ? '#8d8798' : '#2b1d3d'} stroke={INK} strokeWidth="3.5" />
+      <circle cx="60" cy="58" r="19" fill="#fff" stroke={INK} strokeWidth="3" />
+      <text x="60" y="59" textAnchor="middle" dominantBaseline="central" fontSize="23">{done ? '✅' : t.icon}</text>
+      {!done && <><Sparkle x={18} y={22} s={0.7} /><Sparkle x={104} y={18} s={0.5} delay={0.5} /></>}
+    </svg>
+  );
+}
+
+// Landschaft hinter allen Seiten, beim Graben eine Höhle.
+export function Scene({ cave = false }) {
+  return (
+    <svg aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 h-full w-full" viewBox="0 0 400 700" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={cave ? '#3a2466' : '#62c6ff'} />
+          <stop offset="1" stopColor={cave ? '#8a4f7d' : '#d9f6ff'} />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="700" fill="url(#himmel)" />
+      {cave ? (
+        <g fill="#2a1a4a">
+          <path d="M0 0h400v40l-30 70-22-60-34 40-30-52-40 66-30-58-44 44-32-54-38 70-26-58-22 30L0 40Z" />
+          <path d="M0 700V590l50 40 40-70 50 80 70-50 60 60 60-90 70 60v80Z" />
+          <Sparkle x={40} y={200} /><Sparkle x={360} y={300} delay={0.4} /><Sparkle x={30} y={480} s={0.7} delay={0.7} /><Sparkle x={370} y={530} s={0.8} delay={0.2} />
+        </g>
+      ) : (
+        <>
+          <circle cx="335" cy="90" r="38" fill="#ffe45c" stroke="#ffcb2e" strokeWidth="8" />
+          <g fill="#fff" className="drift"><path d="M40 150q4-30 34-24 16-30 46-6 30-4 26 30Z" /><path d="M230 260q4-22 26-18 14-22 36-4 24-2 20 22Z" opacity=".8" /></g>
+          <path d="M0 560q90-100 200-20 100-80 200 0v160H0Z" fill="#8fdc6a" />
+          <path d="M0 620q110-60 220 0 90-50 180-10v90H0Z" fill="#5cbf55" />
+          {[[40, 650], [110, 675], [300, 660], [360, 640], [210, 690]].map(([x, y]) => <g key={x} transform={`translate(${x} ${y})`}><circle r="7" fill="#fff" /><circle r="3" fill="#ffcb2e" /></g>)}
+        </>
+      )}
+    </svg>
+  );
+}
+
+export const Confetti = () => (
+  <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
+    {Array.from({ length: 40 }, (_, i) => (
+      <span key={i} className="confetti" style={{ left: `${(i * 37) % 100}%`, background: ['#ff5d8f', '#ffd23f', '#4ac8ff', '#7ddc5a', '#b77bff'][i % 5], animationDelay: `${(i % 10) * 0.08}s` }} />
+    ))}
+  </div>
+);

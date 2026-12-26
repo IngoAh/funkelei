@@ -1,13 +1,15 @@
 @import 'tailwindcss';
 
-html, body { margin: 0; overscroll-behavior: none; background: #17394a; }
-body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif; color: #2b2a3a; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; overscroll-behavior: none; background: #62c6ff; }
+body { font-family: 'Fredoka', ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif; color: #33264f; font-weight: 500; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 * { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 @layer components {
-  .btn { @apply min-h-14 rounded-2xl border-b-4 border-black/25 px-5 py-2 text-lg font-extrabold shadow-md transition active:translate-y-0.5 active:border-b-2 disabled:opacity-40; }
-  .card { @apply rounded-3xl bg-[#fff8e7] p-4 shadow-xl; }
-  .overlay { @apply fixed inset-0 z-30 flex items-center justify-center overflow-auto bg-black/65 p-4; }
+  .btn { @apply min-h-14 rounded-3xl px-5 py-2 text-lg font-bold transition disabled:opacity-50; border: 3px solid #33264f; box-shadow: 0 6px 0 #33264f, inset 0 3px 0 rgb(255 255 255 / .6); }
+  .btn:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 #33264f; }
+  .card { @apply rounded-[2rem] p-4; background: #fffaf0; border: 3px solid #33264f; box-shadow: 0 8px 0 rgb(51 38 79 / .35); }
+  .overlay { @apply fixed inset-0 z-30 flex items-center justify-center overflow-auto p-4; background: rgb(43 29 77 / .75); }
+  .title { font-weight: 700; color: #fff; -webkit-text-stroke: 7px #33264f; paint-order: stroke fill; }
 }
 
 @keyframes shake { 20% { transform: translate(-7px, 3px); } 40% { transform: translate(6px, -4px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
@@ -32,3 +34,19 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 .glow { animation: twinkle 1.2s infinite; box-shadow: 0 0 22px 6px #ffd23f; }
 
 @media (prefers-reduced-motion: reduce) { .shake, .shake-small, .wobble, .particle { animation: none; } .particle { display: none; } }
+
+@keyframes bob { 50% { transform: translateY(-6px); } }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+@keyframes flap { 50% { transform: translateY(-4px); } }
+@keyframes drift { 50% { transform: translateX(22px); } }
+@keyframes fall { from { transform: translateY(-5vh) rotate(0); } to { transform: translateY(105vh) rotate(720deg); } }
+
+.bob { animation: bob 2.4s ease-in-out infinite; }
+.blink { animation: blink 4.5s infinite; transform-box: fill-box; transform-origin: center; }
+.flap { animation: flap 1.4s ease-in-out infinite; }
+.drift { animation: drift 14s ease-in-out infinite; }
+.confetti { position: absolute; top: 0; width: 11px; height: 16px; border-radius: 3px; animation: fall 2.4s ease-in both; }
+
+@media (prefers-reduced-motion: reduce) { .bob, .blink, .flap, .drift { animation: none; } .confetti { display: none; } }
+
+#root { isolation: isolate; }

@@ -1,10 +1,18 @@
 import { useRef, useState } from 'react';
 import { COLS, ROWS, DIGS_PER_DAY, LAYERS, POTIONS, dailyCaves, dayKey, msToMidnight, usedToday, startDig, strike, } from './logic.js';
 import { TYPES, RARITY } from './data.js';
-import { Egg, Potion, Sparkle } from './art.jsx';
+import { Egg, Potion, Sparkle, Cave, PickIcon, Confetti } from './art.jsx';
 import { sound } from './sound.js';
 
-const ROCK = ['#4a3426', '#b9814f', '#c9b49a', '#7d8491', '#7fd6e8'];
+const ROCK = ['#4a2f4f', '#d98e4e', '#e9c99b', '#9aa3bd', '#6fe0ee'];
+// Kleine Muster machen die vier Schichten auf den ersten Blick unterscheidbar.
+const TEXTURE = [
+  '',
+  '<circle cx="11" cy="14" r="4" fill="#a8602f"/><circle cx="29" cy="28" r="5" fill="#a8602f"/><circle cx="28" cy="9" r="2" fill="#f3b77c"/>',
+  '<path d="M6 26q8-10 16 0t14-2" fill="none" stroke="#c49b68" stroke-width="4" stroke-linecap="round"/><circle cx="14" cy="11" r="3" fill="#fff0d6"/>',
+  '<path d="M8 12l9 8-4 8M32 8l-6 10 8 7" fill="none" stroke="#636c8c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<path d="M20 5l11 15-11 15L9 20z" fill="#d6fbff"/><path d="M20 5v30L9 20z" fill="#a5eef6"/>',
+].map((art) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">${art}</svg>`)}')`);
 const CRACK = 'M0 20 70 14 120 27 190 11 260 25 330 9 410 28 480 13 560 24 640 8 720 27 800 12 880 23 950 15 1000 21';
 
 const clock = (ms) => {
@@ -23,19 +31,21 @@ export default function Dig({ profile, update, now }) {
   if (!dig)
     return (
       <section className="card text-center">
-        <h2 className="text-3xl font-black">Wo möchtest du graben?</h2>
-        <p className="my-2 text-xl font-bold">Heute noch {DIGS_PER_DAY - used.length} von {DIGS_PER_DAY} Ausgrabungen</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <h2 className="title text-3xl">Wo möchtest du graben?</h2>
+        <div className="my-3 flex flex-wrap items-center justify-center gap-1" aria-label={`Heute noch ${DIGS_PER_DAY - used.length} von ${DIGS_PER_DAY} Ausgrabungen`}>
+          {Array.from({ length: DIGS_PER_DAY }, (_, i) => <PickIcon key={i} className={`h-7 w-7 ${i < DIGS_PER_DAY - used.length ? '' : 'opacity-20 grayscale'}`} />)}
+          <span className="ml-2 text-xl font-bold">noch {DIGS_PER_DAY - used.length}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
           {dailyCaves(today).map(({ id, type, total, eggs }) => {
             const done = used.includes(id);
             return (
-              <button key={id} disabled={done} className="btn px-2 py-2 text-xl text-slate-900" style={{ background: TYPES[type].color }} onClick={() => { sound.tap(); setFx({ n: 0, bits: [], msg: '' }); update((p) => startDig(p, id, today)); }}>
-                <span className="block text-4xl">{done ? '✅' : TYPES[type].icon}</span>
-                {TYPES[type].name}-Höhle{id.endsWith('#2') && ' 2'}
-                <span className="mx-auto mt-1 block w-fit rounded-full bg-white/80 px-3 text-base">
-                  {total === 1 ? '1 Gegenstand' : `${total} Gegenstände`}
+              <button key={id} disabled={done} className="btn px-2 py-2 text-xl" style={{ background: TYPES[type].color }} onClick={() => { sound.tap(); setFx({ n: 0, bits: [], msg: '' }); update((p) => startDig(p, id, today)); }}>
+                <Cave type={type} done={done} className="mx-auto w-full max-w-32" />
+                <span className="block font-bold">{TYPES[type].name}</span>
+                <span className="mt-1 flex h-9 items-center justify-center gap-0.5 rounded-full bg-white/85" aria-label={`${total} Gegenstände, davon ${eggs} Eier`}>
+                  {Array.from({ length: total }, (_, i) => (i < eggs ? <Egg key={i} type={type} rarity="haeufig" className="h-8 w-7" /> : <Potion key={i} kind="klein" className="h-7 w-7" />))}
                 </span>
-                <span className="block text-base">{eggs === 0 ? 'nur Tränke' : `davon ${eggs === 1 ? '1 Ei' : `${eggs} Eier`}`}</span>
               </button>
             );
           })}
@@ -78,7 +88,7 @@ export default function Dig({ profile, update, now }) {
   return (
     <section className="flex flex-col items-center gap-2">
       <div className="w-full">
-        <div className="flex justify-between font-extrabold text-white">
+        <div className="flex justify-between text-lg font-bold text-white">
           <span>{TYPES[dig.type].icon} {TYPES[dig.type].name}-Höhle</span>
           <span>Die Wand hält noch: {dig.stability} %</span>
         </div>
@@ -103,10 +113,7 @@ export default function Dig({ profile, update, now }) {
             {dig.cells.map((hp, i) => (
               <button key={i} aria-label={`Feld ${i + 1}: ${hp ? LAYERS[hp] : 'frei'}`} onPointerDown={() => press(i)} onClick={(e) => e.detail === 0 && press(i)} disabled={over}
                 className="relative min-h-0 min-w-0"
-                style={hp ? { background: ROCK[hp], boxShadow: 'inset 3px 3px 0 #ffffff55, inset -3px -3px 0 #00000045', borderRadius: 6 } : {}}>
-                {hp === 2 && <span className="absolute top-1/4 left-1/4 h-1.5 w-1.5 rounded-full bg-black/25" />}
-                {hp === 3 && <span className="absolute inset-x-1/4 top-1/2 h-1 -rotate-12 bg-black/30" />}
-                {hp === 4 && <span className="absolute inset-1/4 rotate-45 bg-white/60" />}
+                style={hp ? { backgroundColor: ROCK[hp], backgroundImage: TEXTURE[hp], backgroundSize: '100% 100%', boxShadow: 'inset 0 4px 0 #ffffff66, inset 0 -5px 0 #00000040', borderRadius: 10, border: '1.5px solid #33264f' } : {}}>
                 {hp > 0 && dig.objects.some((o) => o.hint === i) && <svg viewBox="-12 -12 24 24" className="absolute inset-1"><Sparkle x={0} y={0} /></svg>}
               </button>
             ))}
@@ -119,14 +126,16 @@ export default function Dig({ profile, update, now }) {
 
       <p className="min-h-6 text-center font-extrabold text-amber-200" aria-live="polite">🎁 {collected.length} von {total} gefunden · {fx.msg || (eggTotal ? 'Wo es glitzert, liegt ein Stück von einem Ei!' : 'Wo es glitzert, liegt ein Trank!')}</p>
       <div className="grid w-full max-w-lg grid-cols-2 gap-3">
-        {[['hacke', '⛏️ Spitzhacke', '1 Feld, kleiner Riss'], ['hammer', '🔨 Vorschlaghammer', '9 Felder, großer Riss']].map(([key, label, sub]) => (
+        {[['hacke', 'Spitzhacke', '1 Feld, kleiner Riss'], ['hammer', 'Hammer', '9 Felder, großer Riss']].map(([key, label, sub]) => (
           <button key={key} aria-pressed={tool === key} className={`btn leading-tight ${tool === key ? 'bg-amber-300 ring-4 ring-white' : 'bg-white'}`} onClick={() => { sound.tap(); setTool(key); }}>
+            <PickIcon hammer={key === 'hammer'} className="mx-auto h-12 w-12" />
             {label}
             <span className="block text-sm font-bold">{sub}</span>
           </button>
         ))}
       </div>
 
+      {over && dig.status === 'gefunden' && <Confetti />}
       {over && (
         <div className="overlay">
           <div className="card pop w-full max-w-md text-center">

@@ -31,14 +31,14 @@ export default function Collection({ profile, update }) {
 
   return (
     <section>
-      <h2 className="mb-2 text-center text-2xl font-black text-white">Entdeckt: {found} / {SPECIES.length}</h2>
+      <h2 className="title mb-3 text-center text-3xl">Entdeckt: {found} / {SPECIES.length}</h2>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         {SPECIES.map((s) => {
           const en = entry(profile, s.id);
           const known = en.total > 0;
           const can = s.next.length > 0 && en.count >= NEEDED;
           return (
-            <button key={s.id} disabled={!known} onClick={() => show(s.id)} className={`rounded-2xl p-2 text-center shadow ${can ? 'glow bg-amber-100' : known ? 'bg-[#fff8e7]' : 'bg-slate-500/60 text-white'}`}>
+            <button key={s.id} disabled={!known} onClick={() => show(s.id)} className={`rounded-3xl border-[3px] border-[#33264f] p-2 text-center shadow-lg ${can ? 'glow' : ''}`} style={{ background: known ? `linear-gradient(180deg, ${TYPES[s.type].color}, #fffaf0 75%)` : '#cfd8ee' }}>
               <p className="text-left text-xs font-bold">{nr(s.id)}{en.glitterSeen && ' ✨'}</p>
               <Creature id={s.id} hidden={!known} className="w-full" />
               <p className="truncate font-extrabold">{known ? s.name : '???'}</p>

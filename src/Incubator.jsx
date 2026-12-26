@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { POTIONS, usePotion as applyPotion, hatch } from './logic.js';
 import { TYPES, RARITY, byId } from './data.js';
-import { Creature, Egg, Potion, Sparkle } from './art.jsx';
+import { Creature, Egg, Potion, Sparkle, Confetti } from './art.jsx';
 import { sound } from './sound.js';
 
 export default function Incubator({ profile, update, now }) {
@@ -56,6 +56,7 @@ export default function Incubator({ profile, update, now }) {
         })}
       </div>
 
+      {born && <Confetti />}
       {born && (
         <div className="overlay">
           <div className="card w-full max-w-md text-center" style={born.glitter ? { background: 'linear-gradient(135deg,#fff3b0,#ffd6f0,#cdeaff)' } : {}}>
