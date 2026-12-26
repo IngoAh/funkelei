@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { COLS, ROWS, DIGS_PER_DAY, LAYERS, POTIONS, dailyTypes, dayKey, msToMidnight, usedToday, startDig, strike, itemCount, eggFree } from './logic.js';
+import { COLS, ROWS, DIGS_PER_DAY, LAYERS, POTIONS, dailyCaves, dayKey, msToMidnight, usedToday, startDig, strike, } from './logic.js';
 import { TYPES, RARITY } from './data.js';
 import { Egg, Potion, Sparkle } from './art.jsx';
 import { sound } from './sound.js';
@@ -25,16 +25,17 @@ export default function Dig({ profile, update, now }) {
       <section className="card text-center">
         <h2 className="text-3xl font-black">Wo möchtest du graben?</h2>
         <p className="my-2 text-xl font-bold">Heute noch {DIGS_PER_DAY - used.length} von {DIGS_PER_DAY} Ausgrabungen</p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-          {dailyTypes(today).map((type) => {
-            const done = used.includes(type);
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          {dailyCaves(today).map(({ id, type, total, eggs }) => {
+            const done = used.includes(id);
             return (
-              <button key={type} disabled={done} className="btn py-3 text-2xl text-slate-900" style={{ background: TYPES[type].color }} onClick={() => { sound.tap(); setFx({ n: 0, bits: [], msg: '' }); update((p) => startDig(p, type, today)); }}>
-                <span className="block text-6xl">{done ? '✅' : TYPES[type].icon}</span>
-                {TYPES[type].name}-Höhle
+              <button key={id} disabled={done} className="btn px-2 py-2 text-xl text-slate-900" style={{ background: TYPES[type].color }} onClick={() => { sound.tap(); setFx({ n: 0, bits: [], msg: '' }); update((p) => startDig(p, id, today)); }}>
+                <span className="block text-4xl">{done ? '✅' : TYPES[type].icon}</span>
+                {TYPES[type].name}-Höhle{id.endsWith('#2') && ' 2'}
                 <span className="mx-auto mt-1 block w-fit rounded-full bg-white/80 px-3 text-base">
-                  {itemCount(today, type) === 1 ? '1 Gegenstand' : `${itemCount(today, type)} Gegenstände`}
+                  {total === 1 ? '1 Gegenstand' : `${total} Gegenstände`}
                 </span>
+                <span className="block text-base">davon {eggs === 1 ? '1 Ei' : `${eggs} Eier`}</span>
               </button>
             );
           })}
@@ -59,19 +60,20 @@ export default function Dig({ profile, update, now }) {
     const bits = Array.from({ length: tool === 'hammer' ? 16 : 7 }, (_, k) => ({
       x, y, color: ROCK[profile.dig.cells[i]] ?? ROCK[1], dx: `${Math.cos(k * 2.4) * (30 + (k % 4) * 18)}px`, dy: `${Math.sin(k * 2.4) * (30 + (k % 3) * 20)}px`,
     }));
-    const msg = result.found.length ? `${POTIONS[result.found[0]].name} gefunden!` : '';
-    if (msg) sound.item();
-    if (eggFree(result.profile.dig) && !eggFree(dig)) sound.win();
+    const first = result.found[0];
+    const msg = !first ? '' : first.kind === 'ei' ? 'Ein Ei ist sicher im Brutkasten!' : `${POTIONS[first.kind].name} gefunden!`;
+    if (result.found.some((o) => o.kind === 'ei')) sound.win();
+    else if (msg) sound.item();
     if (result.profile.dig.status === 'eingestuerzt') sound.fail();
     setFx((f) => ({ n: f.n + 1, bits, msg: msg || f.msg }));
   }
 
-  const ex = dig.egg[0] % COLS;
-  const ey = Math.floor(dig.egg[0] / COLS);
   const place = (x, y, size) => ({ left: `${(x * 100) / COLS}%`, top: `${(y * 100) / ROWS}%`, width: `${(size * 100) / COLS}%`, height: `${(size * 100) / ROWS}%` });
   const progress = 100 - dig.stability;
-  const total = dig.items.length + 1;
-  const foundCount = dig.items.filter((it) => it.taken).length + (eggFree(dig) ? 1 : 0);
+  const total = dig.objects.length;
+  const collected = dig.objects.filter((o) => o.taken);
+  const eggs = collected.filter((o) => o.kind === 'ei');
+  const eggTotal = dig.objects.filter((o) => o.kind === 'ei').length;
 
   return (
     <section className="flex flex-col items-center gap-2">
@@ -89,14 +91,14 @@ export default function Dig({ profile, update, now }) {
 
       <div className="w-full" style={{ maxWidth: 'max(300px, calc((100dvh - 360px) * 1.25))' }}>
         <div ref={wall} className="relative aspect-[10/8] w-full overflow-hidden rounded-2xl border-4 border-stone-800" style={{ background: ROCK[0] }}>
-          <div className="pointer-events-none absolute" style={place(ex, ey, 2)}>
-            <Egg type={dig.type} rarity={dig.rarity} className="h-full w-full p-1" />
-          </div>
-          {dig.items.map((it) => (
-            <div key={it.i} className="pointer-events-none absolute" style={place(it.i % COLS, Math.floor(it.i / COLS), 1)}>
-              {dig.cells[it.i] === 0 && <Potion kind={it.kind} className="pop h-full w-full" />}
-            </div>
-          ))}
+          {dig.objects.map((o) => {
+            const at = place(o.cells[0] % COLS, Math.floor(o.cells[0] / COLS), o.kind === 'ei' ? 2 : 1);
+            return (
+              <div key={o.cells[0]} className="pointer-events-none absolute" style={at}>
+                {o.kind === 'ei' ? <Egg type={dig.type} rarity={o.rarity} className="h-full w-full p-1" /> : o.taken && <Potion kind={o.kind} className="pop h-full w-full" />}
+              </div>
+            );
+          })}
           <div className="absolute inset-0 grid grid-cols-10 grid-rows-8">
             {dig.cells.map((hp, i) => (
               <button key={i} aria-label={`Feld ${i + 1}: ${hp ? LAYERS[hp] : 'frei'}`} onPointerDown={() => press(i)} onClick={(e) => e.detail === 0 && press(i)} disabled={over}
@@ -105,7 +107,7 @@ export default function Dig({ profile, update, now }) {
                 {hp === 2 && <span className="absolute top-1/4 left-1/4 h-1.5 w-1.5 rounded-full bg-black/25" />}
                 {hp === 3 && <span className="absolute inset-x-1/4 top-1/2 h-1 -rotate-12 bg-black/30" />}
                 {hp === 4 && <span className="absolute inset-1/4 rotate-45 bg-white/60" />}
-                {i === dig.hint && hp > 0 && <svg viewBox="-12 -12 24 24" className="absolute inset-1"><Sparkle x={0} y={0} /></svg>}
+                {hp > 0 && dig.objects.some((o) => o.hint === i) && <svg viewBox="-12 -12 24 24" className="absolute inset-1"><Sparkle x={0} y={0} /></svg>}
               </button>
             ))}
           </div>
@@ -115,7 +117,7 @@ export default function Dig({ profile, update, now }) {
         </div>
       </div>
 
-      <p className="min-h-6 text-center font-extrabold text-amber-200" aria-live="polite">🎁 {foundCount} von {total} gefunden · {eggFree(dig) ? 'Das Ei ist sicher!' : fx.msg || 'Wo es glitzert, liegt ein Stück vom Ei!'}</p>
+      <p className="min-h-6 text-center font-extrabold text-amber-200" aria-live="polite">🎁 {collected.length} von {total} gefunden · {fx.msg || 'Wo es glitzert, liegt ein Stück von einem Ei!'}</p>
       <div className="grid w-full max-w-lg grid-cols-2 gap-3">
         {[['hacke', '⛏️ Spitzhacke', '1 Feld, kleiner Riss'], ['hammer', '🔨 Vorschlaghammer', '9 Felder, großer Riss']].map(([key, label, sub]) => (
           <button key={key} aria-pressed={tool === key} className={`btn leading-tight ${tool === key ? 'bg-amber-300 ring-4 ring-white' : 'bg-white'}`} onClick={() => { sound.tap(); setTool(key); }}>
@@ -130,12 +132,14 @@ export default function Dig({ profile, update, now }) {
           <div className="card pop w-full max-w-md text-center">
             {dig.status === 'gefunden' ? (
               <>
-                <Egg type={dig.type} rarity={dig.rarity} className="wobble mx-auto h-40" />
-                <h2 className="text-3xl font-black">Ein Ei! Toll gemacht!</h2>
-                <p className="text-lg font-bold">{RARITY[dig.rarity].name}es {TYPES[dig.type].name}-Ei. Es liegt jetzt im Brutkasten.</p>
-                <p className="text-lg font-bold">{foundCount === total ? (total > 1 ? `Alle ${total} Gegenstände gefunden!` : '') : `${foundCount} von ${total} Gegenständen gefunden.`}</p>
+                <div className="flex justify-center gap-1">
+                  {eggs.map((o) => <Egg key={o.cells[0]} type={dig.type} rarity={o.rarity} className="wobble h-28 w-20" />)}
+                </div>
+                <h2 className="text-3xl font-black">{eggs.length === 1 ? 'Ein Ei!' : `${eggs.length} Eier!`} Toll gemacht!</h2>
+                <p className="text-lg font-bold">{eggs.length === 1 ? 'Es liegt' : 'Sie liegen'} jetzt im Brutkasten.</p>
+                <p className="text-lg font-bold">{collected.length === total ? (total > 1 ? `Alle ${total} Gegenstände gefunden!` : '') : `${collected.length} von ${total} Gegenständen gefunden, ${eggs.length} von ${eggTotal} Eiern.`}</p>
                 <div className="flex justify-center gap-2">
-                  {dig.items.filter((it) => it.taken).map((it) => <Potion key={it.i} kind={it.kind} className="w-14" />)}
+                  {collected.filter((o) => o.kind !== 'ei').map((o) => <Potion key={o.cells[0]} kind={o.kind} className="w-14" />)}
                 </div>
               </>
             ) : (

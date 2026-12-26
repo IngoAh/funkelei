@@ -3,7 +3,7 @@ import { SPECIES, TYPES, RARITY, byId } from './data.js';
 
 export const COLS = 10;
 export const ROWS = 8;
-export const DIGS_PER_DAY = 6;
+export const DIGS_PER_DAY = 12;
 export const NEEDED = 5;
 export const GLITTER_CHANCE = 0.1;
 export const LAYERS = ['Boden', 'Erde', 'Weicher Fels', 'Harter Stein', 'Kristall'];
@@ -23,13 +23,20 @@ function seeded(key) {
   };
 }
 
-// Gleicher Tag = gleiche Höhlen mit gleich vielen Gegenständen.
-export const itemCount = (key, type) => 1 + Math.floor(seeded(`${key}-${type}`)() * 4);
-
-export function dailyTypes(key) {
+// Gleicher Tag = gleiche Höhlen mit gleichem Inhalt. Bei 12 Höhlen und 10 Typen kommen zwei Typen doppelt vor.
+export function dailyCaves(key) {
   const rnd = seeded(key);
-  const pool = Object.keys(TYPES);
-  return Array.from({ length: DIGS_PER_DAY }, () => pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+  const caves = [];
+  let pool = [];
+  while (caves.length < DIGS_PER_DAY) {
+    if (!pool.length) pool = Object.keys(TYPES);
+    const type = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+    const id = caves.some((c) => c.type === type) ? `${type}#2` : type;
+    const r = seeded(`${key}-${id}`);
+    const total = 1 + Math.floor(r() * 4);
+    caves.push({ id, type, total, eggs: 1 + Math.floor(r() * total) });
+  }
+  return caves;
 }
 
 export function pickEgg(type, rnd = Math.random) {
@@ -41,25 +48,34 @@ export function pickEgg(type, rnd = Math.random) {
   return { type, rarity, species: list[Math.floor(rnd() * list.length)].id };
 }
 
-// total = alle Gegenstände in der Wand: immer 1 Ei, dazu 0 bis 3 Tränke.
-export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() * 4)) {
+// total = alle Gegenstände (1-4), davon eggs Eier (mindestens 1), der Rest sind Tränke.
+export function createDig(type, rnd = Math.random, total = 1 + Math.floor(rnd() * 4), eggs = 1 + Math.floor(rnd() * total)) {
   const int = (n) => Math.floor(rnd() * n);
   const cells = Array.from({ length: COLS * ROWS }, () => {
     const r = rnd();
     return r < 0.3 ? 1 : r < 0.7 ? 2 : r < 0.92 ? 3 : 4;
   });
-  const ex = int(COLS - 1);
-  const ey = int(ROWS - 1);
-  const egg = [ey * COLS + ex, ey * COLS + ex + 1, (ey + 1) * COLS + ex, (ey + 1) * COLS + ex + 1];
-  const items = [];
-  while (items.length < total - 1) {
-    const i = int(COLS * ROWS);
-    if (!egg.includes(i) && !items.some((it) => it.i === i)) items.push({ i, kind: rnd() < 0.7 ? 'klein' : 'super', taken: false });
-  }
-  return { ...pickEgg(type, rnd), cells, egg, items, hint: egg[int(4)], stability: 100, status: 'graben' };
+  const taken = new Set();
+  const place = (size) => {
+    for (;;) {
+      const x = int(COLS - size + 1);
+      const y = int(ROWS - size + 1);
+      const spot = [];
+      for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) spot.push((y + dy) * COLS + x + dx);
+      if (spot.every((i) => !taken.has(i))) {
+        spot.forEach((i) => taken.add(i));
+        return spot;
+      }
+    }
+  };
+  const objects = Array.from({ length: total }, (_, n) => {
+    if (n >= eggs) return { kind: rnd() < 0.7 ? 'klein' : 'super', cells: place(1), taken: false };
+    const spot = place(2);
+    const { rarity, species } = pickEgg(type, rnd);
+    return { kind: 'ei', cells: spot, hint: spot[int(4)], rarity, species, taken: false };
+  });
+  return { type, cells, objects, stability: 100, status: 'graben' };
 }
-
-export const eggFree = (dig) => dig.egg.every((i) => dig.cells[i] === 0);
 
 export function hit(dig, index, tool) {
   if (dig.status !== 'graben') return { dig, broken: [], found: [] };
@@ -78,15 +94,26 @@ export function hit(dig, index, tool) {
         const ny = y + dy;
         if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) damage(ny * COLS + nx, dx || dy ? 1 : 2);
       }
-  const found = dig.items.filter((it) => !it.taken && cells[it.i] === 0).map((it) => it.kind);
-  const items = dig.items.map((it) => (cells[it.i] === 0 ? { ...it, taken: true } : it));
+  const found = [];
+  const objects = dig.objects.map((o) => {
+    if (o.taken || !o.cells.every((i) => cells[i] === 0)) return o;
+    found.push({ ...o, taken: true });
+    return found.at(-1);
+  });
   const stability = Math.max(0, dig.stability - TOOLS[tool].cost);
-  // Ein mit dem letzten Schlag freigelegtes Ei zählt noch.
-  // Zu Ende ist es erst, wenn alles gefunden ist oder die Wand einstürzt. Ein freigelegtes Ei bleibt sicher.
-  const hasEgg = eggFree({ ...dig, cells });
-  const done = stability === 0 || (hasEgg && items.every((it) => it.taken));
-  const status = !done ? 'graben' : hasEgg ? 'gefunden' : 'eingestuerzt';
-  return { dig: { ...dig, cells, items, stability, status }, broken, found };
+  // Zu Ende ist es erst, wenn alles gefunden ist oder die Wand einstürzt. Freigelegte Eier bleiben sicher.
+  const done = stability === 0 || objects.every((o) => o.taken);
+  const status = !done ? 'graben' : objects.some((o) => o.kind === 'ei' && o.taken) ? 'gefunden' : 'eingestuerzt';
+  return { dig: { ...dig, cells, objects, stability, status }, broken, found };
+}
+
+// Angefangene Grabungen aus der früheren Version weiterführen.
+export function upgrade(p) {
+  const d = p.dig;
+  if (!d || d.objects) return p;
+  const egg = { kind: 'ei', cells: d.egg, hint: d.hint, rarity: d.rarity, species: d.species, taken: d.egg.every((i) => d.cells[i] === 0) };
+  const potions = d.items.map((it) => ({ kind: it.kind, cells: [it.i], taken: it.taken }));
+  return { ...p, dig: { type: d.type, cells: d.cells, objects: [egg, ...potions], stability: d.stability, status: d.status } };
 }
 
 export const newProfile = (id, name, avatar) => ({
@@ -104,21 +131,21 @@ function gain(dex, id, glitter) {
 
 export const chooseStarter = (p, id) => ({ ...p, companion: id, dex: gain(p.dex, id, false) });
 
-export function startDig(p, type, key = dayKey(), rnd = Math.random) {
+export function startDig(p, caveId, key = dayKey(), rnd = Math.random) {
   const used = usedToday(p, key);
-  if (p.dig || used.includes(type) || used.length >= DIGS_PER_DAY || !dailyTypes(key).includes(type)) return p;
-  return { ...p, daily: { date: key, used: [...used, type] }, dig: createDig(type, rnd, itemCount(key, type)) };
+  const cave = dailyCaves(key).find((c) => c.id === caveId);
+  if (p.dig || !cave || used.includes(caveId) || used.length >= DIGS_PER_DAY) return p;
+  return { ...p, daily: { date: key, used: [...used, caveId] }, dig: createDig(cave.type, rnd, cave.total, cave.eggs) };
 }
 
 export function strike(p, index, tool, now = Date.now()) {
   if (!p.dig) return { profile: p, broken: [], found: [] };
   const { dig, broken, found } = hit(p.dig, index, tool);
   const potions = { ...p.potions };
-  found.forEach((k) => potions[k]++);
   let eggs = p.eggs;
-  if (eggFree(dig) && !eggFree(p.dig)) {
-    const { type, rarity, species } = dig;
-    eggs = [...eggs, { key: `${now}-${eggs.length}`, type, rarity, species, readyAt: now + RARITY[rarity].minutes * 60000 }];
+  for (const o of found) {
+    if (o.kind !== 'ei') potions[o.kind]++;
+    else eggs = [...eggs, { key: `${now}-${eggs.length}-${o.cells[0]}`, type: dig.type, rarity: o.rarity, species: o.species, readyAt: now + RARITY[o.rarity].minutes * 60000 }];
   }
   return { profile: { ...p, dig, potions, eggs }, broken, found };
 }
