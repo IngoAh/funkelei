@@ -1,0 +1,145 @@
+// Spielregeln ohne Oberfläche (in test.mjs geprüft).
+import { SPECIES, TYPES, RARITY, byId } from './data.js';
+
+export const COLS = 10;
+export const ROWS = 8;
+export const DIGS_PER_DAY = 3;
+export const NEEDED = 5;
+export const GLITTER_CHANCE = 0.1;
+export const LAYERS = ['Boden', 'Erde', 'Weicher Fels', 'Harter Stein', 'Kristall'];
+export const TOOLS = { hacke: { cost: 3 }, hammer: { cost: 7 } };
+export const POTIONS = { klein: { name: 'Kleiner Trank', minutes: 2 }, super: { name: 'Supertrank', minutes: 5 } };
+
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+export const msToMidnight = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
+
+// Gleicher Tag = gleiche drei Typen.
+export function dailyTypes(key) {
+  let h = 2166136261;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const rnd = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 3266489917);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+  const pool = Object.keys(TYPES);
+  return Array.from({ length: DIGS_PER_DAY }, () => pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+}
+
+export function pickEgg(type, rnd = Math.random) {
+  const pool = SPECIES.filter((s) => s.type === type && s.base);
+  const rarities = Object.keys(RARITY).filter((r) => pool.some((s) => s.rarity === r));
+  let roll = rnd() * rarities.reduce((sum, r) => sum + RARITY[r].weight, 0);
+  const rarity = rarities.find((r) => (roll -= RARITY[r].weight) < 0) ?? rarities[0];
+  const list = pool.filter((s) => s.rarity === rarity);
+  return { type, rarity, species: list[Math.floor(rnd() * list.length)].id };
+}
+
+export function createDig(type, rnd = Math.random) {
+  const int = (n) => Math.floor(rnd() * n);
+  const cells = Array.from({ length: COLS * ROWS }, () => {
+    const r = rnd();
+    return r < 0.3 ? 1 : r < 0.7 ? 2 : r < 0.92 ? 3 : 4;
+  });
+  const ex = int(COLS - 1);
+  const ey = int(ROWS - 1);
+  const egg = [ey * COLS + ex, ey * COLS + ex + 1, (ey + 1) * COLS + ex, (ey + 1) * COLS + ex + 1];
+  const items = [];
+  const count = 2 + int(2);
+  while (items.length < count) {
+    const i = int(COLS * ROWS);
+    if (!egg.includes(i) && !items.some((it) => it.i === i)) items.push({ i, kind: rnd() < 0.7 ? 'klein' : 'super', taken: false });
+  }
+  return { ...pickEgg(type, rnd), cells, egg, items, hint: egg[int(4)], stability: 100, status: 'graben' };
+}
+
+export function hit(dig, index, tool) {
+  if (dig.status !== 'graben') return { dig, broken: [], found: [] };
+  const x = index % COLS;
+  const y = Math.floor(index / COLS);
+  const cells = [...dig.cells];
+  const broken = [];
+  const damage = (i, n) => {
+    if (cells[i] > 0 && (cells[i] = Math.max(0, cells[i] - n)) === 0) broken.push(i);
+  };
+  if (tool === 'hacke') damage(index, 2);
+  else
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) damage(ny * COLS + nx, dx || dy ? 1 : 2);
+      }
+  const found = dig.items.filter((it) => !it.taken && cells[it.i] === 0).map((it) => it.kind);
+  const items = dig.items.map((it) => (cells[it.i] === 0 ? { ...it, taken: true } : it));
+  const stability = Math.max(0, dig.stability - TOOLS[tool].cost);
+  // Ein mit dem letzten Schlag freigelegtes Ei zählt noch.
+  const status = dig.egg.every((i) => cells[i] === 0) ? 'gefunden' : stability === 0 ? 'eingestuerzt' : 'graben';
+  return { dig: { ...dig, cells, items, stability, status }, broken, found };
+}
+
+export const newProfile = (id, name, avatar) => ({
+  id, name, avatar, companion: null, eggs: [], potions: { klein: 0, super: 0 }, dex: {},
+  daily: { date: dayKey(), used: [] }, dig: null,
+});
+
+export const usedToday = (p, key = dayKey()) => (p.daily.date === key ? p.daily.used : []);
+export const entry = (p, id) => p.dex[id] ?? { count: 0, glitter: 0, total: 0, glitterSeen: false };
+
+function gain(dex, id, glitter) {
+  const e = dex[id] ?? { count: 0, glitter: 0, total: 0, glitterSeen: false };
+  return { ...dex, [id]: { count: e.count + 1, glitter: e.glitter + (glitter ? 1 : 0), total: e.total + 1, glitterSeen: e.glitterSeen || glitter } };
+}
+
+export const chooseStarter = (p, id) => ({ ...p, companion: id, dex: gain(p.dex, id, false) });
+
+export function startDig(p, type, key = dayKey(), rnd = Math.random) {
+  const used = usedToday(p, key);
+  if (p.dig || used.includes(type) || used.length >= DIGS_PER_DAY || !dailyTypes(key).includes(type)) return p;
+  return { ...p, daily: { date: key, used: [...used, type] }, dig: createDig(type, rnd) };
+}
+
+export function strike(p, index, tool, now = Date.now()) {
+  if (!p.dig) return { profile: p, broken: [], found: [] };
+  const { dig, broken, found } = hit(p.dig, index, tool);
+  const potions = { ...p.potions };
+  found.forEach((k) => potions[k]++);
+  let eggs = p.eggs;
+  if (dig.status === 'gefunden' && p.dig.status === 'graben') {
+    const { type, rarity, species } = dig;
+    eggs = [...eggs, { key: `${now}-${eggs.length}`, type, rarity, species, readyAt: now + RARITY[rarity].minutes * 60000 }];
+  }
+  return { profile: { ...p, dig, potions, eggs }, broken, found };
+}
+
+export function usePotion(p, key, kind, now = Date.now()) {
+  const egg = p.eggs.find((e) => e.key === key);
+  if (!egg || egg.readyAt <= now || !p.potions[kind]) return p;
+  return {
+    ...p,
+    potions: { ...p.potions, [kind]: p.potions[kind] - 1 },
+    eggs: p.eggs.map((e) => (e === egg ? { ...e, readyAt: e.readyAt - POTIONS[kind].minutes * 60000 } : e)),
+  };
+}
+
+export function hatch(p, key, now = Date.now(), rnd = Math.random) {
+  const egg = p.eggs.find((e) => e.key === key);
+  if (!egg || egg.readyAt > now) return null;
+  const glitter = rnd() < GLITTER_CHANCE;
+  return {
+    profile: { ...p, eggs: p.eggs.filter((e) => e !== egg), dex: gain(p.dex, egg.species, glitter) },
+    species: egg.species,
+    glitter,
+  };
+}
+
+export function evolve(p, from, to) {
+  const e = entry(p, from);
+  if (e.count < NEEDED || !byId(from).next.includes(to)) return null;
+  const glitter = e.glitter > 0;
+  // Ein Glitzer-Exemplar wird eingetauscht, weitere nur, wenn die normalen nicht reichen.
+  const usedGlitter = glitter ? Math.max(1, NEEDED - (e.count - e.glitter)) : 0;
+  const dex = gain({ ...p.dex, [from]: { ...e, count: e.count - NEEDED, glitter: e.glitter - usedGlitter } }, to, glitter);
+  const companion = p.companion === from ? to : p.companion;
+  return { profile: { ...p, dex, companion }, glitter };
+}
